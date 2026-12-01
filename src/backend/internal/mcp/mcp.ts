@@ -17,8 +17,7 @@ export interface McpPrompt {
   arguments: Array<{ name: string; description: string; required: boolean }>
 }
 
-export function listMcpTools(): McpTool[] {
-  return [
+export function listMcpTools(): McpTool[] {  return [
     {
       name: "list_files",
       description: "List files and directories in OpenList storage",
@@ -142,11 +141,69 @@ export async function handleMcpJsonRpc(
   env?: any,
 ): Promise<any> {
   switch (method) {
+    case "server/discover":
+      // MCP 2026-07-28 协议（opencode 2.4+ 等 effect-ai 客户端用）：连接探针。
+      // 之前没实现，opencode 直接报 "Version negotiation failed"。
+      return {
+        jsonrpc: "2.0",
+        result: {
+          supportedVersions: ["2026-07-28", "2025-06-18", "2025-03-26"],
+          capabilities: {
+            tools: { listChanged: false },
+            resources: { listChanged: false },
+            prompts: { listChanged: false },
+          },
+          ttlMs: 300000,
+          cacheScope: "public",
+          instructions:
+            "OpenList file storage. Tools: list_files(path) lists a directory; get_system_info() returns storage/user/share counts.",
+          _meta: {
+            "io.modelcontextprotocol/serverInfo": {
+              name: "openlist",
+              version: "4.2.3",
+            },
+          },
+          resultType: "complete",
+        },
+        id,
+      }
+    case "initialize":
+      // 标准 MCP 握手（Streamable HTTP / SSE 客户端都会先发 initialize）：
+      // 之前缺这个方法，opencode / Claude 等标准客户端连接时直接 404
+      // "Method not found"，导致 mcp connect failed。按协议回显能力即可。
+      return {
+        jsonrpc: "2.0",
+        result: {
+          protocolVersion: params?.protocolVersion || "2025-03-26",
+          capabilities: {
+            tools: { listChanged: false },
+            resources: { listChanged: false },
+            prompts: { listChanged: false },
+          },
+          serverInfo: { name: "openlist", version: "4.2.3" },
+        },
+        id,
+      }
+    case "ping":
+      return { jsonrpc: "2.0", result: {}, id }
+    case "notifications/initialized":
+    case "notifications/cancelled":
+      // 通知无需响应；返回 202 语义的空结果，避免客户端把 404 当错误
+      return { jsonrpc: "2.0", result: {}, id }
     case "tools/list":
       return {
         jsonrpc: "2.0",
         result: {
           tools: listMcpTools(),
+          ttlMs: 60000,
+          cacheScope: "public",
+          resultType: "complete",
+          _meta: {
+            "io.modelcontextprotocol/serverInfo": {
+              name: "openlist",
+              version: "4.2.3",
+            },
+          },
         },
         id,
       }
@@ -160,13 +217,39 @@ export async function handleMcpJsonRpc(
           id,
         }
       }
-      return handleToolCall(id, name, args, env)
+      return handleToolCall(id, name, args, env).then((r: any) => ({
+        ...r,
+        result:
+          r.result && !r.error
+            ? {
+                ...r.result,
+                ttlMs: 0,
+                cacheScope: "public",
+                resultType: "complete",
+                _meta: {
+                  "io.modelcontextprotocol/serverInfo": {
+                    name: "openlist",
+                    version: "4.2.3",
+                  },
+                },
+              }
+            : r.result,
+      }))
     }
     case "resources/list":
       return {
         jsonrpc: "2.0",
         result: {
           resources: listMcpResources(),
+          ttlMs: 60000,
+          cacheScope: "public",
+          resultType: "complete",
+          _meta: {
+            "io.modelcontextprotocol/serverInfo": {
+              name: "openlist",
+              version: "4.2.3",
+            },
+          },
         },
         id,
       }
@@ -175,6 +258,15 @@ export async function handleMcpJsonRpc(
         jsonrpc: "2.0",
         result: {
           prompts: listMcpPrompts(),
+          ttlMs: 60000,
+          cacheScope: "public",
+          resultType: "complete",
+          _meta: {
+            "io.modelcontextprotocol/serverInfo": {
+              name: "openlist",
+              version: "4.2.3",
+            },
+          },
         },
         id,
       }

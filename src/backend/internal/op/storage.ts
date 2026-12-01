@@ -21,6 +21,7 @@ import { DriverIpfs } from "../../drivers/ipfs_api/driver"
 import { DriverLenovoNasShare } from "../../drivers/lenovonas_share/driver"
 import { DriverMisskey } from "../../drivers/misskey/driver"
 import { DriverDoubao } from "../../drivers/doubao/driver"
+import { DriverFeishu } from "../../drivers/feishu/driver"
 import { DriverQuarkOpen } from "../../drivers/quark_open/driver"
 import { DriverQuarkUcTv } from "../../drivers/quark_uc_tv/driver"
 import { Driver123Open } from "../../drivers/123_open/driver"
@@ -369,6 +370,9 @@ async function createDriver(
     normDriver === "doubao_share"
   ) {
     driver = new DriverDoubao(parseAddition(storageConfig))
+    await driver.init?.()
+  } else if (normDriver === "feishu" || normDriver === "lark" || normDriver === "larkdrive") {
+    driver = new DriverFeishu(parseAddition(storageConfig))
     await driver.init?.()
   } else if (
     normDriver === "quarkopen" ||
